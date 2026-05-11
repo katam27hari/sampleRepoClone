@@ -21,6 +21,7 @@ const FONT_SIZE = 14;
 const BACKWARD_KILL_WORD = "\x17";
 
 const LOCAL_URL_RE =
+  // eslint-disable-next-line no-control-regex
   /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d{1,5})?(?:\/[^\s\x1b]*)?/g;
 
 type Callbacks = {
