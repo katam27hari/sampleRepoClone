@@ -76,6 +76,7 @@ export function PreviewStack({
             <PreviewPane
               ref={getRefCallback(t.id)}
               url={t.url}
+              filePath={t.filePath}
               visible={visible}
               onUrlChange={getUrlCallback(t.id)}
             />

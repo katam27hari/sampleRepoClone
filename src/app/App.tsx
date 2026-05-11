@@ -30,7 +30,11 @@ import {
   type SearchInlineHandle,
   type SearchTarget,
 } from "@/modules/header";
-import { PreviewStack, type PreviewPaneHandle } from "@/modules/preview";
+import {
+  opensInPreviewByDefault,
+  PreviewStack,
+  type PreviewPaneHandle,
+} from "@/modules/preview";
 import { openSettingsWindow } from "@/modules/settings/openSettingsWindow";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { onKeysChanged } from "@/modules/settings/store";
@@ -77,6 +81,7 @@ export default function App() {
     openFileTab,
     pinTab,
     newPreviewTab,
+    openFilePreviewTab,
     openAiDiffTab,
     setAiDiffStatus,
     closeTab,
@@ -458,24 +463,48 @@ export default function App() {
     (path: string, pin?: boolean) => {
       // Explorer defaults to preview (pin=false); explicit actions like
       // context-menu "Open" pass pin=true for a persistent tab.
+      if (opensInPreviewByDefault(path)) {
+        openFilePreviewTab(path, pin ?? false);
+        return;
+      }
       openFileTab(path, pin ?? false);
     },
-    [openFileTab],
+    [openFilePreviewTab, openFileTab],
+  );
+
+  const handlePreviewFile = useCallback(
+    (path: string, pin?: boolean) => {
+      openFilePreviewTab(path, pin ?? false);
+    },
+    [openFilePreviewTab],
   );
 
   const handlePathRenamed = useCallback(
     (from: string, to: string) => {
       for (const t of tabs) {
-        if (t.kind !== "editor") continue;
-        if (t.path === from) {
+        if (t.kind === "editor" && t.path === from) {
           const i = to.lastIndexOf("/");
           updateTab(t.id, { path: to, title: i === -1 ? to : to.slice(i + 1) });
-        } else if (t.path.startsWith(`${from}/`)) {
+        } else if (t.kind === "editor" && t.path.startsWith(`${from}/`)) {
           const suffix = t.path.slice(from.length);
           const newPath = `${to}${suffix}`;
           const i = newPath.lastIndexOf("/");
           updateTab(t.id, {
             path: newPath,
+            title: i === -1 ? newPath : newPath.slice(i + 1),
+          });
+        } else if (t.kind === "preview" && t.filePath === from) {
+          const i = to.lastIndexOf("/");
+          updateTab(t.id, {
+            filePath: to,
+            title: i === -1 ? to : to.slice(i + 1),
+          });
+        } else if (t.kind === "preview" && t.filePath?.startsWith(`${from}/`)) {
+          const suffix = t.filePath.slice(from.length);
+          const newPath = `${to}${suffix}`;
+          const i = newPath.lastIndexOf("/");
+          updateTab(t.id, {
+            filePath: newPath,
             title: i === -1 ? newPath : newPath.slice(i + 1),
           });
         }
@@ -487,8 +516,16 @@ export default function App() {
   const handlePathDeleted = useCallback(
     (path: string) => {
       for (const t of tabs) {
-        if (t.kind !== "editor") continue;
-        if (t.path === path || t.path.startsWith(`${path}/`)) {
+        const filePath =
+          t.kind === "editor"
+            ? t.path
+            : t.kind === "preview"
+              ? t.filePath
+              : null;
+        if (
+          filePath &&
+          (filePath === path || filePath.startsWith(`${path}/`))
+        ) {
           disposeTab(t.id);
         }
       }
@@ -496,7 +533,12 @@ export default function App() {
     [tabs, disposeTab],
   );
 
-  const activeFilePath = activeTab?.kind === "editor" ? activeTab.path : null;
+  const activeFilePath =
+    activeTab?.kind === "editor"
+      ? activeTab.path
+      : activeTab?.kind === "preview"
+        ? (activeTab.filePath ?? null)
+        : null;
 
   const openPreviewTab = useCallback(
     (url: string) => {
@@ -730,6 +772,7 @@ export default function App() {
                   <FileExplorer
                     rootPath={explorerRoot}
                     onOpenFile={handleOpenFile}
+                    onPreviewFile={handlePreviewFile}
                     onPathRenamed={handlePathRenamed}
                     onPathDeleted={handlePathDeleted}
                     onRevealInTerminal={cdInNewTab}

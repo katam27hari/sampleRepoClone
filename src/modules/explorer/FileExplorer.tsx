@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { canPreviewFile } from "@/modules/preview";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -37,6 +38,7 @@ type SearchHit = {
 type Props = {
   rootPath: string | null;
   onOpenFile: (path: string, pin?: boolean) => void;
+  onPreviewFile?: (path: string, pin?: boolean) => void;
   onPathRenamed?: (from: string, to: string) => void;
   onPathDeleted?: (path: string) => void;
   onRevealInTerminal?: (path: string) => void;
@@ -51,6 +53,7 @@ function basename(path: string): string {
 export function FileExplorer({
   rootPath,
   onOpenFile,
+  onPreviewFile,
   onPathRenamed,
   onPathDeleted,
   onRevealInTerminal,
@@ -321,7 +324,13 @@ export function FileExplorer({
                     key={hit.path}
                     type="button"
                     onClick={() => {
-                      if (!hit.is_dir) onOpenFile(hit.path);
+                      if (!hit.is_dir) {
+                        if (canPreviewFile(hit.path) && onPreviewFile) {
+                          onPreviewFile(hit.path);
+                        } else {
+                          onOpenFile(hit.path);
+                        }
+                      }
                     }}
                     className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-xs hover:bg-accent"
                     title={hit.path}
@@ -396,6 +405,7 @@ export function FileExplorer({
                       depth={0}
                       tree={tree}
                       onOpenFile={onOpenFile}
+                      onPreviewFile={onPreviewFile}
                       onRevealInTerminal={onRevealInTerminal}
                       onAttachToAgent={onAttachToAgent}
                       selectedPath={selectedPath}
