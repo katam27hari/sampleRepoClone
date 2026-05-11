@@ -19,6 +19,10 @@ import { AiComposerProvider } from "@/modules/ai/lib/composer";
 import { useAgentsStore } from "@/modules/ai/store/agentsStore";
 import { useSnippetsStore } from "@/modules/ai/store/snippetsStore";
 import {
+  CommandPalette,
+  createCommandPaletteActions,
+} from "@/modules/command-palette";
+import {
   AiDiffStack,
   EditorStack,
   NewEditorDialog,
@@ -131,6 +135,7 @@ export default function App() {
   }, []);
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [newEditorOpen, setNewEditorOpen] = useState(false);
   const miniOpen = useChatStore((s) => s.mini.open);
   const openMini = useChatStore((s) => s.openMini);
@@ -295,6 +300,33 @@ export default function App() {
       disposeTab(id);
     },
     [tabs, disposeTab],
+  );
+
+  const handleCloseTabOrPane = useCallback(() => {
+    if (activeTerminalTab) {
+      closeActivePane(activeTerminalTab.id);
+      return;
+    }
+    handleClose(activeId);
+  }, [activeId, activeTerminalTab, closeActivePane, handleClose]);
+
+  const splitActivePaneInActiveTab = useCallback(
+    (dir: "row" | "col") => {
+      if (!activeTerminalTab) return;
+      if (leafIds(activeTerminalTab.paneTree).length >= MAX_PANES_PER_TAB) {
+        return;
+      }
+      splitActivePane(activeTerminalTab.id, dir);
+    },
+    [activeTerminalTab, splitActivePane],
+  );
+
+  const focusPaneInActiveTab = useCallback(
+    (delta: 1 | -1) => {
+      if (!activeTerminalTab) return;
+      focusNextPaneInTab(activeTerminalTab.id, delta);
+    },
+    [activeTerminalTab, focusNextPaneInTab],
   );
 
   const cycleTab = useCallback(
@@ -510,53 +542,54 @@ export default function App() {
     [newPreviewTab],
   );
 
-  const splitActivePaneInActiveTab = useCallback(
-    (dir: "row" | "col") => {
-      const t = tabsRef.current.find((x) => x.id === activeId);
-      if (!t || t.kind !== "terminal") return;
-      splitActivePane(activeId, dir);
-    },
-    [activeId, splitActivePane],
-  );
+  const openNewEditorDialog = useCallback(() => {
+    setNewEditorOpen(true);
+  }, []);
 
-  const handleCloseTabOrPane = useCallback(() => {
-    const t = tabsRef.current.find((x) => x.id === activeId);
-    if (t?.kind === "terminal" && leafIds(t.paneTree).length > 1) {
-      closeActivePane(activeId);
-      return;
-    }
-    handleClose(activeId);
-  }, [activeId, closeActivePane, handleClose]);
+  const openShortcutsDialog = useCallback(() => {
+    setShortcutsOpen(true);
+  }, []);
+
+  const focusSearch = useCallback(() => {
+    searchInlineRef.current?.focus();
+  }, []);
+
+  const openSettings = useCallback(() => {
+    void openSettingsWindow();
+  }, []);
 
   const shortcutHandlers = useMemo<ShortcutHandlers>(
     () => ({
+      "commandPalette.open": () => setCommandPaletteOpen(true),
       "tab.new": openNewTab,
       "tab.newPreview": () => openPreviewTab(""),
-      "tab.newEditor": () => setNewEditorOpen(true),
+      "tab.newEditor": openNewEditorDialog,
       "tab.close": handleCloseTabOrPane,
+      "pane.splitRight": () => splitActivePaneInActiveTab("row"),
+      "pane.splitDown": () => splitActivePaneInActiveTab("col"),
+      "pane.focusNext": () => focusPaneInActiveTab(1),
+      "pane.focusPrev": () => focusPaneInActiveTab(-1),
       "tab.next": () => cycleTab(1),
       "tab.prev": () => cycleTab(-1),
       "tab.selectByIndex": (e) => selectByIndex(parseInt(e.key, 10) - 1),
-      "pane.splitRight": () => splitActivePaneInActiveTab("row"),
-      "pane.splitDown": () => splitActivePaneInActiveTab("col"),
-      "pane.focusNext": () => focusNextPaneInTab(activeId, 1),
-      "pane.focusPrev": () => focusNextPaneInTab(activeId, -1),
-      "search.focus": () => searchInlineRef.current?.focus(),
+      "search.focus": focusSearch,
       "ai.toggle": togglePanelAndFocus,
       "ai.askSelection": askFromSelection,
       "shortcuts.open": () => setShortcutsOpen((v) => !v),
-      "settings.open": () => void openSettingsWindow(),
+      "settings.open": openSettings,
       "sidebar.toggle": toggleSidebar,
     }),
     [
-      activeId,
       cycleTab,
+      focusPaneInActiveTab,
       handleCloseTabOrPane,
       openNewTab,
+      openNewEditorDialog,
       openPreviewTab,
       selectByIndex,
       splitActivePaneInActiveTab,
-      focusNextPaneInTab,
+      focusSearch,
+      openSettings,
       togglePanelAndFocus,
       askFromSelection,
       toggleSidebar,
@@ -644,6 +677,45 @@ export default function App() {
       return { kind: "editor", handle: activeEditorHandle };
     return null;
   }, [isTerminalTab, isEditorTab, activeSearchAddon, activeEditorHandle]);
+
+  const commandPaletteActions = useMemo(
+    () =>
+      createCommandPaletteActions({
+        tabs,
+        activeId,
+        searchTarget,
+        explorerRoot,
+        home,
+        openNewTab,
+        openNewEditor: openNewEditorDialog,
+        openNewPreview: () => openPreviewTab(""),
+        closeActiveTab: () => handleClose(activeId),
+        nextTab: () => cycleTab(1),
+        previousTab: () => cycleTab(-1),
+        focusSearch,
+        toggleSidebar,
+        toggleAi: togglePanelAndFocus,
+        openSettings,
+        openShortcuts: openShortcutsDialog,
+      }),
+    [
+      tabs,
+      activeId,
+      searchTarget,
+      explorerRoot,
+      home,
+      openNewTab,
+      openNewEditorDialog,
+      openPreviewTab,
+      handleClose,
+      cycleTab,
+      focusSearch,
+      toggleSidebar,
+      togglePanelAndFocus,
+      openSettings,
+      openShortcutsDialog,
+    ],
+  );
 
   const activeCwd =
     activeTab?.kind === "terminal" ? (activeTab.cwd ?? null) : null;
@@ -867,6 +939,14 @@ export default function App() {
           <ShortcutsDialog
             open={shortcutsOpen}
             onOpenChange={setShortcutsOpen}
+          />
+
+          <CommandPalette
+            open={commandPaletteOpen}
+            onOpenChange={setCommandPaletteOpen}
+            actions={commandPaletteActions}
+            workspaceRoot={explorerRoot}
+            onOpenFile={handleOpenFile}
           />
 
           <NewEditorDialog
